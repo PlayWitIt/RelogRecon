@@ -221,7 +221,7 @@ public class SlotGuardClientMod implements ClientModInitializer {
         snap.fallDistanceBlocks = Math.round(player.fallDistance * 10.0f) / 10.0f;
         snap.onFireSeconds = Math.max(0.0, Math.round((player.getFireTicks() / 20.0) * 10.0) / 10.0);
         snap.inLava = player.isInLava();
-        snap.isGliding = player.isFallFlying(); // Yarn 1.21.1 signature
+        snap.isGliding = player.isGliding(); // Yarn 1.21.11 signature
 
         PlayerInventory inv = player.getInventory();
         for (int i = 0; i <= 40; i++) {

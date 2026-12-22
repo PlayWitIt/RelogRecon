@@ -55,12 +55,12 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Set up Gradle 8.10.2
+      - name: Set up Gradle 9.2.1
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.10.2'
+          gradle-version: '9.2.1'
 
-      - name: Build Fabric mod (MC 1.21.1)
+      - name: Build Fabric mod (MC 1.21.11)
         working-directory: ${workDir}
         run: gradle build --no-daemon --stacktrace
 
@@ -91,7 +91,7 @@ jobs:
       - name: Upload JAR artifact
         uses: actions/upload-artifact@v4
         with:
-          name: slotguard-fabric-1.21.1
+          name: slotguard-fabric-1.21.11
           path: release-assets/*
 
       - name: Publish GitHub Release
@@ -99,7 +99,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: \${{ inputs.tag_name || github.ref_name }}
-          name: SlotGuard \${{ inputs.tag_name || github.ref_name }} (Fabric 1.21.1)
+          name: SlotGuard \${{ inputs.tag_name || github.ref_name }} (Fabric 1.21.11)
           generate_release_notes: true
           fail_on_unmatched_files: true
           files: |
@@ -112,10 +112,10 @@ org.gradle.jvmargs=-Xmx2G
 org.gradle.parallel=true
 
 # Minecraft & Fabric pinned versions
-minecraft_version=1.21.1
-yarn_mappings=1.21.1+build.3
-loader_version=0.16.9
-fabric_version=0.107.0+1.21.1
+minecraft_version=1.21.11
+yarn_mappings=1.21.11+build.6
+loader_version=0.20.1
+fabric_version=0.141.7+1.21.11
 
 # Mod metadata
 mod_version=${cleanVersion}
@@ -138,7 +138,7 @@ rootProject.name = 'slotguard-fabric'
 `;
 
   const buildGradle = `plugins {
-    id 'fabric-loom' version '1.8-SNAPSHOT'
+    id 'fabric-loom' version '1.15.5'
     id 'maven-publish'
 }
 
@@ -201,8 +201,8 @@ jar {
     ]
   },
   "depends": {
-    "fabricloader": ">=0.16.0",
-    "minecraft": "1.21.1",
+    "fabricloader": ">=0.18.0",
+    "minecraft": "1.21.11",
     "java": ">=21",
     "fabric-api": "*"
   }
@@ -818,7 +818,7 @@ public class SlotGuardClientMod implements ClientModInitializer {
         snap.fallDistanceBlocks = Math.round(player.fallDistance * 10.0f) / 10.0f;
         snap.onFireSeconds = Math.max(0.0, Math.round((player.getFireTicks() / 20.0) * 10.0) / 10.0);
         snap.inLava = player.isInLava();
-        snap.isGliding = player.isFallFlying(); // Yarn 1.21.1 signature
+        snap.isGliding = player.isGliding(); // Yarn 1.21.11 signature
 
         PlayerInventory inv = player.getInventory();
         for (int i = 0; i <= 40; i++) {
@@ -988,6 +988,7 @@ public class SlotGuardClientMod implements ClientModInitializer {
 
   const screenJava = `package net.slotguard;
 
+import net.minecraft.client.gui.Click;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.widget.ButtonWidget;
@@ -1262,13 +1263,13 @@ public class LogoffSnapshotScreen extends Screen {
         int bg = isSelected ? 0xFF065F46 : (hovered ? 0xFF283548 : 0xFF1A2230);
         int border = isSelected ? 0xFF10B981 : 0xFF334155;
         ctx.fill(x, y, x + SLOT_SIZE - 1, y + SLOT_SIZE - 1, bg);
-        ctx.drawBorder(x, y, SLOT_SIZE - 1, SLOT_SIZE - 1, border);
+        ctx.drawStrokedRectangle(x, y, SLOT_SIZE - 1, SLOT_SIZE - 1, border);
 
         SlotEntry entry = draftSlots.get(slotIndex);
         if (entry != null && !entry.isEmpty()) {
             ItemStack stack = toItemStack(entry);
             ctx.drawItem(stack, x + 2, y + 2);
-            ctx.drawItemInSlot(this.textRenderer, stack, x + 2, y + 2);
+            ctx.drawStackOverlay(this.textRenderer, stack, x + 2, y + 2);
             if (hovered) {
                 ctx.drawTooltip(this.textRenderer, Text.literal(
                     (entry.displayName.isEmpty() ? entry.itemId : entry.displayName)
@@ -1289,9 +1290,9 @@ public class LogoffSnapshotScreen extends Screen {
     }
 
     @Override
-    public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        if (button == 0 && snapshot != null) {
-            int hit = findSlotAt((int) mouseX, (int) mouseY);
+    public boolean mouseClicked(Click click, boolean doubled) {
+        if (click.button() == 0 && snapshot != null) {
+            int hit = findSlotAt((int) click.x(), (int) click.y());
             if (hit != -1) {
                 if (selectedSlot == -1) {
                     selectedSlot = hit;
@@ -1309,7 +1310,7 @@ public class LogoffSnapshotScreen extends Screen {
                 return true;
             }
         }
-        return super.mouseClicked(mouseX, mouseY, button);
+        return super.mouseClicked(click, doubled);
     }
 
     private int findSlotAt(int mx, int my) {
@@ -1345,30 +1346,30 @@ public class LogoffSnapshotScreen extends Screen {
 }
 `;
 
-  const readmeMd = `# SlotGuard (Fabric 1.21.1 Client Mod)
+  const readmeMd = `# SlotGuard (Fabric 1.21.11 Client Mod)
 
-Client-side Minecraft **1.21.1** Fabric mod that captures your exact inventory and **Relog Intel** on disconnect, exposes it directly from the Title Screen, and executes a **cycle-minimized** queue of slot swaps on server join.
+Client-side Minecraft **1.21.11** Fabric mod that captures your exact inventory and **Relog Intel** on disconnect, exposes it directly from the Title Screen, and executes a **cycle-minimized** queue of slot swaps on server join.
 
 ## Stack & Versions
-- Minecraft: \`1.21.1\`
-- Yarn Mappings: \`1.21.1+build.3\`
-- Fabric Loader: \`0.16.9\` (\`>=0.16.0\`)
-- Fabric API: \`0.107.0+1.21.1\`
-- Fabric Loom: \`1.8-SNAPSHOT\`
+- Minecraft: \`1.21.11\`
+- Yarn Mappings: \`1.21.11+build.6\`
+- Fabric Loader: \`0.20.1\` (\`>=0.18.0\`)
+- Fabric API: \`0.141.7+1.21.11\`
+- Fabric Loom: \`1.15.5\`
 - Java: \`21\`
-- Gradle: \`8.10.2\`
+- Gradle: \`9.2.1\`
 
 ## Build & Release
 Push this directory (${workDir === '.' ? 'at repository root' : 'under `fabric-mod/`'}) along with \`.github/workflows/release-fabric-mod.yml\`, then push a version tag:
 
 \`\`\`bash
 git add .
-git commit -m "feat: SlotGuard Fabric 1.21.1 v${cleanVersion}"
+git commit -m "feat: SlotGuard Fabric 1.21.11 v${cleanVersion}"
 git tag v${cleanVersion}
 git push origin HEAD --tags
 \`\`\`
 
-The hardened workflow builds with Temurin JDK 21 + Gradle 8.10.2, stages **only the remapped runtime JAR** (excluding \`-sources.jar\`, \`-dev.jar\`, and \`-javadoc.jar\`), generates \`SHA256SUMS.txt\`, and publishes the GitHub Release.
+The hardened workflow builds with Temurin JDK 21 + Gradle 9.2.1, stages **only the remapped runtime JAR** (excluding \`-sources.jar\`, \`-dev.jar\`, and \`-javadoc.jar\`), generates \`SHA256SUMS.txt\`, and publishes the GitHub Release.
 
 ## Runtime Files (\`.minecraft/config/slotguard/\`)
 - \`last_logoff.json\` — Automatically written on disconnect with full inventory, vitals, hazards, active effects, and nearby entities within 32 blocks.
@@ -1390,7 +1391,7 @@ The hardened workflow builds with Temurin JDK 21 + Gradle 8.10.2, stages **only 
       label: 'gradle.properties',
       language: 'properties',
       category: 'build',
-      summary: 'Pinned MC 1.21.1, Yarn 1.21.1+build.3, Loader 0.16.9, Fabric API 0.107.0+1.21.1, and mod version.',
+      summary: 'Pinned MC 1.21.11, Yarn 1.21.11+build.6, Loader 0.20.1, Fabric API 0.141.7+1.21.11, and mod version.',
       content: gradleProperties,
     },
     {
@@ -1406,7 +1407,7 @@ The hardened workflow builds with Temurin JDK 21 + Gradle 8.10.2, stages **only 
       label: 'build.gradle',
       language: 'gradle',
       category: 'build',
-      summary: 'Fabric Loom 1.8-SNAPSHOT build targeting Java 21 with sources JAR enabled.',
+      summary: 'Fabric Loom 1.15.5 build targeting Java 21 with sources JAR enabled.',
       content: buildGradle,
     },
     {

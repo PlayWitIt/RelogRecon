@@ -3,7 +3,8 @@ import { Check, Copy, Download, FileCode2, FolderGit2, PackageCheck } from 'luci
 import JSZip from 'jszip';
 import { buildFabricModFiles, type ModSourceFile, type RepoLayoutMode } from '../data/fabricModFiles';
 
-const COMPILED_JAR_SHA256 = '7a3282cadd5caf54f417117613ec0de30e698a4be9e18a8db62a088c71ce08e1';
+const COMPILED_JAR_NAME = 'slotguard-1.0.0-mc1.21.11.jar';
+const COMPILED_JAR_SHA256 = '42b3fec2cdb7510221e82cf4e700f502dd4e3217ea77dfc273a7202706c47bbb';
 const COMPILED_JAR_SIZE = '32 KB';
 
 interface FabricModStudioViewProps {
@@ -51,12 +52,12 @@ export const FabricModStudioView: React.FC<FabricModStudioViewProps> = ({ onShow
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `slotguard-fabric-1.21.1-${cleanTag}.zip`;
+      a.download = `slotguard-fabric-1.21.11-${cleanTag}.zip`;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
-      onShowNotice(`Downloaded slotguard-fabric-1.21.1-${cleanTag}.zip (${files.length} files).`);
+      onShowNotice(`Downloaded slotguard-fabric-1.21.11-${cleanTag}.zip (${files.length} files).`);
     } catch {
       onShowNotice('Failed to build ZIP bundle.');
     } finally {
@@ -67,7 +68,7 @@ export const FabricModStudioView: React.FC<FabricModStudioViewProps> = ({ onShow
   const handleCopyReleaseCommands = async () => {
     const cmd = [
       'git add .',
-      `git commit -m "feat: SlotGuard Fabric 1.21.1 ${cleanTag}"`,
+      `git commit -m "feat: SlotGuard Fabric 1.21.11 ${cleanTag}"`,
       `git tag ${cleanTag}`,
       'git push origin HEAD --tags',
     ].join('\n');
@@ -84,22 +85,22 @@ export const FabricModStudioView: React.FC<FabricModStudioViewProps> = ({ onShow
       <div className="flex flex-col gap-4 border-b border-[#232B38] pb-5 lg:flex-row lg:items-end lg:justify-between">
         <div className="max-w-2xl space-y-1.5">
           <h1 className="text-2xl font-semibold tracking-tight text-[#E6EDF3] sm:text-3xl">
-            Fabric 1.21.1 Mod Studio
+            Fabric 1.21.11 Mod Studio
           </h1>
           <p className="text-sm text-[#94A3B8]">
-            Compiled with Temurin JDK 21, Gradle 8.10.2, and Fabric Loom 1.8.13 (Intermediary-remapped for Minecraft 1.21.1). Ready to drop into <span className="font-mono whitespace-nowrap text-[#CBD5E1]">.minecraft/mods/</span> or attach to a GitHub Release.
+            Compiled with Temurin JDK 21, Gradle 9.2.1, and Fabric Loom 1.15.5 (Intermediary-remapped for Minecraft 1.21.11). Ready to drop into <span className="font-mono whitespace-nowrap text-[#CBD5E1]">.minecraft/mods/</span> or attach to a GitHub Release.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           <a
-            href="/releases/slotguard-1.0.0.jar"
-            download="slotguard-1.0.0.jar"
-            onClick={() => onShowNotice('Downloading compiled slotguard-1.0.0.jar (32 KB).')}
+            href={`/releases/${COMPILED_JAR_NAME}`}
+            download={COMPILED_JAR_NAME}
+            onClick={() => onShowNotice(`Downloading compiled ${COMPILED_JAR_NAME} (${COMPILED_JAR_SIZE}).`)}
             className="inline-flex items-center gap-2 rounded-md bg-emerald-500 px-4 py-2.5 text-xs font-semibold whitespace-nowrap text-[#052E16] transition-colors hover:bg-emerald-400"
           >
             <Download className="h-4 w-4" />
-            Download slotguard-1.0.0.jar
+            Download {COMPILED_JAR_NAME}
           </a>
           <button
             type="button"
@@ -119,11 +120,11 @@ export const FabricModStudioView: React.FC<FabricModStudioViewProps> = ({ onShow
           <PackageCheck className="mt-0.5 h-5 w-5 shrink-0 text-emerald-400" />
           <div className="min-w-0 space-y-1">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm font-semibold text-[#E6EDF3]">
-              <span className="font-mono">slotguard-1.0.0.jar</span>
+              <span className="font-mono">{COMPILED_JAR_NAME}</span>
               <span aria-hidden="true" className="text-[#475569]">·</span>
               <span className="font-mono text-xs font-normal text-emerald-300">{COMPILED_JAR_SIZE}</span>
               <span aria-hidden="true" className="text-[#475569]">·</span>
-              <span className="text-xs font-normal text-[#94A3B8]">Fabric Loader ≥0.16.0 · MC 1.21.1 · Java 21</span>
+              <span className="text-xs font-normal text-[#94A3B8]">Fabric Loader ≥0.18.0 · MC 1.21.11 · Java 21</span>
             </div>
             <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] text-[#94A3B8]">
               <span className="truncate">SHA-256: {COMPILED_JAR_SHA256}</span>
@@ -221,8 +222,8 @@ export const FabricModStudioView: React.FC<FabricModStudioViewProps> = ({ onShow
       {/* Key Upgrades Included Summary */}
       <div className="grid grid-cols-1 gap-x-6 gap-y-2 border-b border-[#232B38] pb-5 text-xs text-[#94A3B8] sm:grid-cols-2 lg:grid-cols-3">
         <div>
-          <span className="font-medium text-[#E6EDF3]">Yarn 1.21.1+build.3 verified:</span>{' '}
-          <span className="font-mono">player.isFallFlying()</span>, <span className="font-mono">getEquippedStack</span>, <span className="font-mono">ctx.drawItemInSlot</span>.
+          <span className="font-medium text-[#E6EDF3]">Yarn 1.21.11+build.6 compiled:</span>{' '}
+          <span className="font-mono">player.isGliding()</span>, <span className="font-mono">drawStrokedRectangle</span>, <span className="font-mono">drawStackOverlay</span>.
         </div>
         <div>
           <span className="font-medium text-[#E6EDF3]">Cycle-minimized swaps:</span>{' '}

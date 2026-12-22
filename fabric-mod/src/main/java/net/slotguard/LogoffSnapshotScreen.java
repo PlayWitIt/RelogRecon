@@ -1,5 +1,6 @@
 package net.slotguard;
 
+import net.minecraft.client.gui.Click;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.widget.ButtonWidget;
@@ -274,13 +275,13 @@ public class LogoffSnapshotScreen extends Screen {
         int bg = isSelected ? 0xFF065F46 : (hovered ? 0xFF283548 : 0xFF1A2230);
         int border = isSelected ? 0xFF10B981 : 0xFF334155;
         ctx.fill(x, y, x + SLOT_SIZE - 1, y + SLOT_SIZE - 1, bg);
-        ctx.drawBorder(x, y, SLOT_SIZE - 1, SLOT_SIZE - 1, border);
+        ctx.drawStrokedRectangle(x, y, SLOT_SIZE - 1, SLOT_SIZE - 1, border);
 
         SlotEntry entry = draftSlots.get(slotIndex);
         if (entry != null && !entry.isEmpty()) {
             ItemStack stack = toItemStack(entry);
             ctx.drawItem(stack, x + 2, y + 2);
-            ctx.drawItemInSlot(this.textRenderer, stack, x + 2, y + 2);
+            ctx.drawStackOverlay(this.textRenderer, stack, x + 2, y + 2);
             if (hovered) {
                 ctx.drawTooltip(this.textRenderer, Text.literal(
                     (entry.displayName.isEmpty() ? entry.itemId : entry.displayName)
@@ -301,9 +302,9 @@ public class LogoffSnapshotScreen extends Screen {
     }
 
     @Override
-    public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        if (button == 0 && snapshot != null) {
-            int hit = findSlotAt((int) mouseX, (int) mouseY);
+    public boolean mouseClicked(Click click, boolean doubled) {
+        if (click.button() == 0 && snapshot != null) {
+            int hit = findSlotAt((int) click.x(), (int) click.y());
             if (hit != -1) {
                 if (selectedSlot == -1) {
                     selectedSlot = hit;
@@ -321,7 +322,7 @@ public class LogoffSnapshotScreen extends Screen {
                 return true;
             }
         }
-        return super.mouseClicked(mouseX, mouseY, button);
+        return super.mouseClicked(click, doubled);
     }
 
     private int findSlotAt(int mx, int my) {

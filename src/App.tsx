@@ -323,7 +323,7 @@ export default function App() {
           </div>
 
           <div className="flex items-center gap-3 font-mono text-[11px] text-[#94A3B8] tabular-nums">
-            <span>MC 1.21.1</span>
+            <span>MC 1.21.11</span>
             <span aria-hidden="true">·</span>
             <span className={plan.armed ? 'text-emerald-400' : 'text-[#94A3B8]'}>
               {plan.armed ? `Armed (${swaps.length})` : `${swaps.length} queued`}
@@ -392,7 +392,7 @@ export default function App() {
 
       <footer className="mt-8 border-t border-[#232B38] py-6">
         <div className="mx-auto flex max-w-[1360px] flex-wrap items-center justify-between gap-2 px-4 text-xs text-[#64748B] sm:px-6">
-          <span>SlotGuard · Minecraft Fabric 1.21.1 client mod &amp; relog planner</span>
+          <span>SlotGuard · Minecraft Fabric 1.21.11 client mod &amp; relog planner</span>
           <span>Local browser storage · Export JSON directly to .minecraft/config/slotguard/</span>
         </div>
       </footer>

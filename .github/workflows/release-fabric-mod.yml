@@ -27,12 +27,12 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Set up Gradle 8.10.2
+      - name: Set up Gradle 9.2.1
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.10.2'
+          gradle-version: '9.2.1'
 
-      - name: Build Fabric mod (MC 1.21.1)
+      - name: Build Fabric mod (MC 1.21.11)
         working-directory: fabric-mod
         run: gradle build --no-daemon --stacktrace
 
@@ -63,7 +63,7 @@ jobs:
       - name: Upload JAR artifact
         uses: actions/upload-artifact@v4
         with:
-          name: slotguard-fabric-1.21.1
+          name: slotguard-fabric-1.21.11
           path: release-assets/*
 
       - name: Publish GitHub Release
@@ -71,7 +71,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ inputs.tag_name || github.ref_name }}
-          name: SlotGuard ${{ inputs.tag_name || github.ref_name }} (Fabric 1.21.1)
+          name: SlotGuard ${{ inputs.tag_name || github.ref_name }} (Fabric 1.21.11)
           generate_release_notes: true
           fail_on_unmatched_files: true
           files: |
