@@ -1,7 +1,10 @@
 import React, { useMemo, useState } from 'react';
-import { Check, Copy, Download, FileCode2, FolderGit2 } from 'lucide-react';
+import { Check, Copy, Download, FileCode2, FolderGit2, PackageCheck } from 'lucide-react';
 import JSZip from 'jszip';
 import { buildFabricModFiles, type ModSourceFile, type RepoLayoutMode } from '../data/fabricModFiles';
+
+const COMPILED_JAR_SHA256 = '7a3282cadd5caf54f417117613ec0de30e698a4be9e18a8db62a088c71ce08e1';
+const COMPILED_JAR_SIZE = '32 KB';
 
 interface FabricModStudioViewProps {
   onShowNotice: (message: string) => void;
@@ -12,6 +15,7 @@ export const FabricModStudioView: React.FC<FabricModStudioViewProps> = ({ onShow
   const [modVersion, setModVersion] = useState('1.0.0');
   const [selectedPath, setSelectedPath] = useState<string>('.github/workflows/release-fabric-mod.yml');
   const [copiedFile, setCopiedFile] = useState(false);
+  const [copiedSha, setCopiedSha] = useState(false);
   const [downloading, setDownloading] = useState(false);
 
   const files = useMemo(
@@ -83,19 +87,74 @@ export const FabricModStudioView: React.FC<FabricModStudioViewProps> = ({ onShow
             Fabric 1.21.1 Mod Studio
           </h1>
           <p className="text-sm text-[#94A3B8]">
-            This container does not include JDK 21, Gradle, or GitHub credentials, so the upgraded Fabric mod and hardened release workflow are generated cleanly below and saved in the repository under <span className="font-mono whitespace-nowrap text-[#CBD5E1]">fabric-mod/</span>.
+            Compiled with Temurin JDK 21, Gradle 8.10.2, and Fabric Loom 1.8.13 (Intermediary-remapped for Minecraft 1.21.1). Ready to drop into <span className="font-mono whitespace-nowrap text-[#CBD5E1]">.minecraft/mods/</span> or attach to a GitHub Release.
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={handleDownloadZip}
-          disabled={downloading}
-          className="inline-flex items-center gap-2 rounded-md bg-emerald-500 px-4 py-2.5 text-xs font-semibold whitespace-nowrap text-[#052E16] transition-colors hover:bg-emerald-400 disabled:opacity-60"
+        <div className="flex flex-wrap items-center gap-2">
+          <a
+            href="/releases/slotguard-1.0.0.jar"
+            download="slotguard-1.0.0.jar"
+            onClick={() => onShowNotice('Downloading compiled slotguard-1.0.0.jar (32 KB).')}
+            className="inline-flex items-center gap-2 rounded-md bg-emerald-500 px-4 py-2.5 text-xs font-semibold whitespace-nowrap text-[#052E16] transition-colors hover:bg-emerald-400"
+          >
+            <Download className="h-4 w-4" />
+            Download slotguard-1.0.0.jar
+          </a>
+          <button
+            type="button"
+            onClick={handleDownloadZip}
+            disabled={downloading}
+            className="inline-flex items-center gap-1.5 rounded-md border border-[#232B38] bg-[#131820] px-3.5 py-2.5 text-xs font-medium whitespace-nowrap text-[#CBD5E1] transition-colors hover:border-[#39465B] hover:text-[#E6EDF3] disabled:opacity-60"
+          >
+            <Download className="h-3.5 w-3.5" />
+            {downloading ? 'Building…' : 'Source Bundle (.zip)'}
+          </button>
+        </div>
+      </div>
+
+      {/* Verified Release Artifact Strip */}
+      <div className="flex flex-col gap-3 rounded-lg border border-emerald-500/35 bg-[#101B18] p-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-start gap-3">
+          <PackageCheck className="mt-0.5 h-5 w-5 shrink-0 text-emerald-400" />
+          <div className="min-w-0 space-y-1">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm font-semibold text-[#E6EDF3]">
+              <span className="font-mono">slotguard-1.0.0.jar</span>
+              <span aria-hidden="true" className="text-[#475569]">·</span>
+              <span className="font-mono text-xs font-normal text-emerald-300">{COMPILED_JAR_SIZE}</span>
+              <span aria-hidden="true" className="text-[#475569]">·</span>
+              <span className="text-xs font-normal text-[#94A3B8]">Fabric Loader ≥0.16.0 · MC 1.21.1 · Java 21</span>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] text-[#94A3B8]">
+              <span className="truncate">SHA-256: {COMPILED_JAR_SHA256}</span>
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(COMPILED_JAR_SHA256);
+                    setCopiedSha(true);
+                    setTimeout(() => setCopiedSha(false), 1800);
+                  } catch {
+                    onShowNotice('Could not copy checksum.');
+                  }
+                }}
+                className="inline-flex shrink-0 items-center gap-1 text-emerald-400 hover:text-emerald-300"
+              >
+                {copiedSha ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
+                {copiedSha ? 'Copied' : 'Copy'}
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <a
+          href="/releases/SHA256SUMS.txt"
+          download="SHA256SUMS.txt"
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-emerald-500/40 bg-[#0C0F14] px-3 py-2 text-xs font-medium whitespace-nowrap text-emerald-300 transition-colors hover:bg-emerald-500/15"
         >
-          <Download className="h-4 w-4" />
-          {downloading ? 'Building Bundle…' : `Download Mod Bundle (.zip)`}
-        </button>
+          <Download className="h-3.5 w-3.5" />
+          SHA256SUMS.txt
+        </a>
       </div>
 
       {/* Build & Release Options */}

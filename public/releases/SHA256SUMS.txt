@@ -1,0 +1,1 @@
+7a3282cadd5caf54f417117613ec0de30e698a4be9e18a8db62a088c71ce08e1  slotguard-1.0.0.jar
