@@ -1,0 +1,6 @@
+{
+  "name": "SlotGuard",
+  "description": "Tactical Minecraft Fabric 1.21.1 relog inventory planner, threat intel dashboard, and ready-to-release mod source studio.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,79 @@
+name: Release SlotGuard Fabric Mod
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag_name:
+        description: 'Optional release tag (e.g. v1.0.0)'
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Gradle 8.10.2
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+
+      - name: Build Fabric mod (MC 1.21.1)
+        working-directory: fabric-mod
+        run: gradle build --no-daemon --stacktrace
+
+      - name: Stage remapped runtime JAR only
+        run: |
+          rm -rf release-assets && mkdir -p release-assets
+          shopt -s nullglob
+          FOUND=0
+          for jar in fabric-mod/build/libs/slotguard-*.jar; do
+            case "$jar" in
+              *-sources.jar|*-dev.jar|*-javadoc.jar)
+                echo "Skipping auxiliary jar: $jar"
+                ;;
+              *)
+                cp "$jar" release-assets/
+                FOUND=1
+                ;;
+            esac
+          done
+          if [ "$FOUND" -eq 0 ]; then
+            echo "::error::No remapped runtime JAR found in fabric-mod/build/libs/"
+            ls -la fabric-mod/build/libs/ || true
+            exit 1
+          fi
+          (cd release-assets && sha256sum *.jar > SHA256SUMS.txt)
+          ls -lh release-assets/
+
+      - name: Upload JAR artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: slotguard-fabric-1.21.1
+          path: release-assets/*
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v') || inputs.tag_name != ''
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.tag_name || github.ref_name }}
+          name: SlotGuard ${{ inputs.tag_name || github.ref_name }} (Fabric 1.21.1)
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          files: |
+            release-assets/slotguard-*.jar
+            release-assets/SHA256SUMS.txt

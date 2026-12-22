@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "id": "slotguard",
+  "version": "${version}",
+  "name": "SlotGuard",
+  "description": "Remembers your exact log-off inventory and relog intel on the title screen, and executes minimal queued slot swaps rapidly on server join.",
+  "authors": ["SlotGuard"],
+  "contact": {},
+  "license": "MIT",
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "net.slotguard.SlotGuardClientMod"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.16.0",
+    "minecraft": "1.21.1",
+    "java": ">=21",
+    "fabric-api": "*"
+  }
+}
