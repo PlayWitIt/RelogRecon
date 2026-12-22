@@ -3,9 +3,9 @@ import { Check, Copy, Download, FileCode2, FolderGit2, PackageCheck } from 'luci
 import JSZip from 'jszip';
 import { buildFabricModFiles, type ModSourceFile, type RepoLayoutMode } from '../data/fabricModFiles';
 
-const COMPILED_JAR_NAME = 'slotguard-1.0.0-mc1.21.11.jar';
-const COMPILED_JAR_SHA256 = '42b3fec2cdb7510221e82cf4e700f502dd4e3217ea77dfc273a7202706c47bbb';
-const COMPILED_JAR_SIZE = '32 KB';
+const COMPILED_JAR_NAME = 'slotguard-1.0.1-mc1.21.11.jar';
+const COMPILED_JAR_SHA256 = 'adb57bce9dbc28ba96ecb99664af11d5c8ca56e6a6c1fc6430c9af42224105f3';
+const COMPILED_JAR_SIZE = '33 KB';
 
 interface FabricModStudioViewProps {
   onShowNotice: (message: string) => void;
@@ -13,7 +13,7 @@ interface FabricModStudioViewProps {
 
 export const FabricModStudioView: React.FC<FabricModStudioViewProps> = ({ onShowNotice }) => {
   const [layout, setLayout] = useState<RepoLayoutMode>('subfolder');
-  const [modVersion, setModVersion] = useState('1.0.0');
+  const [modVersion, setModVersion] = useState('1.0.1');
   const [selectedPath, setSelectedPath] = useState<string>('.github/workflows/release-fabric-mod.yml');
   const [copiedFile, setCopiedFile] = useState(false);
   const [copiedSha, setCopiedSha] = useState(false);
@@ -124,7 +124,7 @@ export const FabricModStudioView: React.FC<FabricModStudioViewProps> = ({ onShow
               <span aria-hidden="true" className="text-[#475569]">·</span>
               <span className="font-mono text-xs font-normal text-emerald-300">{COMPILED_JAR_SIZE}</span>
               <span aria-hidden="true" className="text-[#475569]">·</span>
-              <span className="text-xs font-normal text-[#94A3B8]">Fabric Loader ≥0.18.0 · MC 1.21.11 · Java 21</span>
+              <span className="text-xs font-normal text-[#94A3B8]">Fabric Loader ≥0.16.0 · MC 1.21.11 · Java 21</span>
             </div>
             <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] text-[#94A3B8]">
               <span className="truncate">SHA-256: {COMPILED_JAR_SHA256}</span>
@@ -199,7 +199,7 @@ export const FabricModStudioView: React.FC<FabricModStudioViewProps> = ({ onShow
             type="text"
             value={modVersion}
             onChange={(e) => setModVersion(e.target.value)}
-            placeholder="1.0.0"
+            placeholder="1.0.1"
             className="w-full rounded-md border border-[#232B38] bg-[#0C0F14] px-3 py-2 font-mono text-xs text-[#E6EDF3] focus:border-emerald-500 focus:outline-none"
           />
         </div>

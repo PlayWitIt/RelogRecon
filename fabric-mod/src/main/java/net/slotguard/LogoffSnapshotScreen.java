@@ -64,21 +64,29 @@ public class LogoffSnapshotScreen extends Screen {
         }
     }
 
+    private ButtonWidget armButton;
+    private Text pendingTooltip = null;
+    private int pendingTooltipX = 0;
+    private int pendingTooltipY = 0;
+
     @Override
     protected void init() {
         clearChildren();
         gridOriginX = 24;
         gridOriginY = 92;
 
-        int btnY = this.height - 28;
+        boolean compact = this.width < 580;
+        int row1Y = compact ? this.height - 50 : this.height - 28;
+        int row2Y = this.height - 26;
+
         addDrawableChild(ButtonWidget.builder(Text.literal("Escape Sort"), b -> {
             if (snapshot == null) return;
             draftSlots = SwapPlanner.buildEscapeSort(draftSlots);
             recomputePlan();
             statusMessage = "Applied Escape Sort (" + computedSwaps.size() + " swaps)";
-        }).dimensions(24, btnY, 84, 20).build());
+        }).dimensions(24, row1Y, 82, 20).build());
 
-        addDrawableChild(ButtonWidget.builder(Text.literal("Arm (" + computedSwaps.size() + ")"), b -> {
+        armButton = addDrawableChild(ButtonWidget.builder(Text.literal("Arm (" + computedSwaps.size() + ")"), b -> {
             if (snapshot == null) return;
             ReorderPlan plan = new ReorderPlan();
             plan.armed = !computedSwaps.isEmpty();
@@ -91,7 +99,7 @@ public class LogoffSnapshotScreen extends Screen {
             plan.swaps = new ArrayList<>(computedSwaps);
             SlotGuardClientMod.savePlan(plan);
             statusMessage = plan.armed ? "Armed " + computedSwaps.size() + " swaps for next join" : "Plan cleared";
-        }).dimensions(112, btnY, 74, 20).build());
+        }).dimensions(110, row1Y, 70, 20).build());
 
         addDrawableChild(ButtonWidget.builder(Text.literal("Clear"), b -> {
             if (snapshot == null) return;
@@ -101,37 +109,40 @@ public class LogoffSnapshotScreen extends Screen {
             recomputePlan();
             SlotGuardClientMod.disarmPlan();
             statusMessage = "Reset draft queue";
-        }).dimensions(190, btnY, 52, 20).build());
+        }).dimensions(184, row1Y, 50, 20).build());
+
+        int cfgStartX = compact ? 24 : 238;
+        int cfgY = compact ? row2Y : row1Y;
 
         addDrawableChild(ButtonWidget.builder(Text.literal("Speed: " + speedLabel()), b -> {
             tickDelay = (tickDelay + 1) % 3;
-            init();
-        }).dimensions(246, btnY, 92, 20).build());
+            b.setMessage(Text.literal("Speed: " + speedLabel()));
+        }).dimensions(cfgStartX, cfgY, 92, 20).build());
 
         addDrawableChild(ButtonWidget.builder(Text.literal("Abort: " + abortLabel()), b -> {
             abortIfHpBelow = abortIfHpBelow == 0.0f ? 4.0f : (abortIfHpBelow == 4.0f ? 8.0f : (abortIfHpBelow == 8.0f ? 12.0f : 0.0f));
-            init();
-        }).dimensions(342, btnY, 82, 20).build());
+            b.setMessage(Text.literal("Abort: " + abortLabel()));
+        }).dimensions(cfgStartX + 96, cfgY, 82, 20).build());
 
         addDrawableChild(ButtonWidget.builder(Text.literal("Verify: " + (verifyItemIds ? "ON" : "OFF")), b -> {
             verifyItemIds = !verifyItemIds;
-            init();
-        }).dimensions(428, btnY, 72, 20).build());
+            b.setMessage(Text.literal("Verify: " + (verifyItemIds ? "ON" : "OFF")));
+        }).dimensions(cfgStartX + 182, cfgY, 74, 20).build());
 
         addDrawableChild(ButtonWidget.builder(Text.literal("Done"), b -> close())
-            .dimensions(this.width - 72, btnY, 48, 20).build());
+            .dimensions(this.width - 72, row2Y, 48, 20).build());
 
         // Top utility row
         if (snapshot != null) {
             addDrawableChild(ButtonWidget.builder(Text.literal("Copy Coords"), b -> {
                 if (this.client != null && this.client.keyboard != null) {
-                    String coords = String.format(Locale.US, "%.1f %.1f %.1f (%s)", snapshot.x, snapshot.y, snapshot.z, snapshot.dimension);
+                    String coords = String.format(Locale.US, "%.1f %.1f %.1f (%s)", snapshot.x, snapshot.y, snapshot.z, safeStr(snapshot.dimension, "overworld"));
                     this.client.keyboard.setClipboard(coords);
                     statusMessage = "Copied: " + coords;
                 }
             }).dimensions(this.width - 102, 16, 78, 18).build());
 
-            int filterX = gridOriginX + 240;
+            int filterX = gridOriginX + 220;
             addDrawableChild(ButtonWidget.builder(Text.literal("All"), b -> { entityFilter = "ALL"; })
                 .dimensions(filterX, 70, 38, 16).build());
             addDrawableChild(ButtonWidget.builder(Text.literal("Players"), b -> { entityFilter = "PLAYERS"; })
@@ -139,6 +150,10 @@ public class LogoffSnapshotScreen extends Screen {
             addDrawableChild(ButtonWidget.builder(Text.literal("Mobs"), b -> { entityFilter = "MOBS"; })
                 .dimensions(filterX + 98, 70, 42, 16).build());
         }
+    }
+
+    private String safeStr(String s, String fallback) {
+        return (s == null || s.isEmpty()) ? fallback : s;
     }
 
     private String speedLabel() {
@@ -155,14 +170,18 @@ public class LogoffSnapshotScreen extends Screen {
 
     private void recomputePlan() {
         computedSwaps = SwapPlanner.computeSwapPlan(baselineSlots, draftSlots);
-        init();
+        if (armButton != null) {
+            armButton.setMessage(Text.literal("Arm (" + computedSwaps.size() + ")"));
+        }
     }
 
     @Override
     public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
-        this.renderBackground(ctx, mouseX, mouseY, delta);
-        ctx.fill(12, 10, this.width - 12, this.height - 8, 0xD810151E);
+        // Solid translucent scrim instead of renderBackground() to avoid MC 1.21.11 "Can only blur once per frame" crash
+        ctx.fill(0, 0, this.width, this.height, 0xC8090D13);
+        ctx.fill(12, 10, this.width - 12, this.height - 8, 0xE610151E);
 
+        pendingTooltip = null;
         ctx.drawTextWithShadow(this.textRenderer, "SlotGuard — Last Log-Off Snapshot", 24, 18, 0xFF10B981);
 
         if (snapshot == null) {
@@ -172,8 +191,9 @@ public class LogoffSnapshotScreen extends Screen {
         }
 
         // Vitals & coords telemetry
+        String dim = safeStr(snapshot.dimension, "minecraft:overworld").replace("minecraft:", "");
         String coordLine = String.format(Locale.US, "%s  ·  X %.1f  Y %.1f  Z %.1f  ·  Yaw %.0f Pitch %.0f",
-            snapshot.dimension.replace("minecraft:", ""), snapshot.x, snapshot.y, snapshot.z, snapshot.yaw, snapshot.pitch);
+            dim, snapshot.x, snapshot.y, snapshot.z, snapshot.yaw, snapshot.pitch);
         String vitalLine = String.format(Locale.US, "HP %.1f/%.0f (+%.1f abs)  ·  Food %d (%.1f sat)  ·  Air %d/10  ·  XP %d",
             snapshot.health, snapshot.maxHealth, snapshot.absorption, snapshot.foodLevel, snapshot.saturation, snapshot.airBubbles, snapshot.xpLevel);
         ctx.drawTextWithShadow(this.textRenderer, coordLine, 24, 34, 0xFFE6EDF3);
@@ -214,32 +234,40 @@ public class LogoffSnapshotScreen extends Screen {
         }
 
         // Right Panel: Entities + Effects
-        int panelX = gridOriginX + 240;
+        int panelX = gridOriginX + 220;
         int cy = 94;
         ctx.drawTextWithShadow(this.textRenderer, "Nearby Threats (32m) — " + entityFilter, panelX, cy, 0xFF94A3B8);
         cy += 12;
 
+        List<EntityEntry> entities = snapshot.nearbyEntities != null ? snapshot.nearbyEntities : List.of();
         int shownEntities = 0;
-        for (EntityEntry ent : snapshot.nearbyEntities) {
-            if ("PLAYERS".equals(entityFilter) && !"player".equals(ent.type)) continue;
-            if ("MOBS".equals(entityFilter) && "player".equals(ent.type)) continue;
+        for (EntityEntry ent : entities) {
+            if (ent == null) continue;
+            String entType = safeStr(ent.type, "passive");
+            if ("PLAYERS".equals(entityFilter) && !"player".equals(entType)) continue;
+            if ("MOBS".equals(entityFilter) && "player".equals(entType)) continue;
             if (shownEntities >= 5) break;
 
-            int color = "player".equals(ent.type) ? 0xFFF87171 : ("hostile".equals(ent.type) ? 0xFFFBBF24 : 0xFF94A3B8);
+            int color = "player".equals(entType) ? 0xFFF87171 : ("hostile".equals(entType) ? 0xFFFBBF24 : 0xFF94A3B8);
             String line = String.format(Locale.US, "%s · %.1fm %s (%s) · %.0f/%.0f HP",
-                ent.name, ent.distance, ent.direction, ent.relativeBearing, ent.health, ent.maxHealth);
+                safeStr(ent.name, "Entity"), ent.distance, safeStr(ent.direction, "?"), safeStr(ent.relativeBearing, "?"), ent.health, ent.maxHealth);
             ctx.drawTextWithShadow(this.textRenderer, line, panelX, cy, color);
             cy += 10;
 
-            if (!ent.armor.isEmpty() || !ent.mainHandItem.isEmpty()) {
+            List<ArmorEntry> armor = ent.armor != null ? ent.armor : List.of();
+            String mainItem = safeStr(ent.mainHandItem, "");
+            if (!armor.isEmpty() || !mainItem.isEmpty()) {
                 StringBuilder gear = new StringBuilder();
-                if (!ent.mainHandItem.isEmpty()) gear.append("Hand: ").append(ent.mainHandItem);
-                for (ArmorEntry a : ent.armor) {
+                if (!mainItem.isEmpty()) gear.append("Hand: ").append(mainItem);
+                for (ArmorEntry a : armor) {
+                    if (a == null || a.slot == null || a.slot.isEmpty()) continue;
                     if (gear.length() > 0) gear.append(" · ");
-                    gear.append(a.slot, 0, 1).append(":").append(a.durabilityPercent).append("%");
+                    gear.append(a.slot.charAt(0)).append(":").append(a.durabilityPercent).append("%");
                 }
-                ctx.drawTextWithShadow(this.textRenderer, gear.toString(), panelX + 6, cy, 0xFF64748B);
-                cy += 10;
+                if (gear.length() > 0) {
+                    ctx.drawTextWithShadow(this.textRenderer, gear.toString(), panelX + 6, cy, 0xFF64748B);
+                    cy += 10;
+                }
             }
             shownEntities++;
         }
@@ -252,14 +280,16 @@ public class LogoffSnapshotScreen extends Screen {
         cy += 8;
         ctx.drawTextWithShadow(this.textRenderer, "Active Effects", panelX, cy, 0xFF94A3B8);
         cy += 12;
-        if (snapshot.effects.isEmpty()) {
+        List<EffectEntry> effects = snapshot.effects != null ? snapshot.effects : List.of();
+        if (effects.isEmpty()) {
             ctx.drawTextWithShadow(this.textRenderer, "None", panelX, cy, 0xFF64748B);
         } else {
             int shownFx = 0;
-            for (EffectEntry fx : snapshot.effects) {
+            for (EffectEntry fx : effects) {
+                if (fx == null) continue;
                 if (shownFx >= 5) break;
                 int fxColor = fx.beneficial ? 0xFF34D399 : 0xFFF87171;
-                String fxLine = String.format(Locale.US, "%s %d (%ds)", fx.name, fx.amplifier + 1, fx.durationSeconds);
+                String fxLine = String.format(Locale.US, "%s %d (%ds)", safeStr(fx.name, "Effect"), fx.amplifier + 1, fx.durationSeconds);
                 ctx.drawTextWithShadow(this.textRenderer, fxLine, panelX, cy, fxColor);
                 cy += 10;
                 shownFx++;
@@ -267,9 +297,15 @@ public class LogoffSnapshotScreen extends Screen {
         }
 
         super.render(ctx, mouseX, mouseY, delta);
+
+        // Render single deferred tooltip on top of widgets
+        if (pendingTooltip != null) {
+            ctx.drawTooltip(this.textRenderer, pendingTooltip, pendingTooltipX, pendingTooltipY);
+        }
     }
 
     private void drawSlotCell(DrawContext ctx, int slotIndex, int x, int y, int mouseX, int mouseY) {
+        if (slotIndex < 0 || slotIndex >= draftSlots.size()) return;
         boolean isSelected = slotIndex == selectedSlot;
         boolean hovered = mouseX >= x && mouseX < x + SLOT_SIZE && mouseY >= y && mouseY < y + SLOT_SIZE;
         int bg = isSelected ? 0xFF065F46 : (hovered ? 0xFF283548 : 0xFF1A2230);
@@ -280,25 +316,34 @@ public class LogoffSnapshotScreen extends Screen {
         SlotEntry entry = draftSlots.get(slotIndex);
         if (entry != null && !entry.isEmpty()) {
             ItemStack stack = toItemStack(entry);
-            ctx.drawItem(stack, x + 2, y + 2);
-            ctx.drawStackOverlay(this.textRenderer, stack, x + 2, y + 2);
+            if (!stack.isEmpty()) {
+                ctx.drawItem(stack, x + 2, y + 2);
+                ctx.drawStackOverlay(this.textRenderer, stack, x + 2, y + 2);
+            }
             if (hovered) {
-                ctx.drawTooltip(this.textRenderer, Text.literal(
-                    (entry.displayName.isEmpty() ? entry.itemId : entry.displayName)
+                pendingTooltip = Text.literal(
+                    safeStr(entry.displayName, safeStr(entry.itemId, "Unknown"))
                         + " x" + entry.count + " [Slot " + slotIndex + "]"
-                ), mouseX, mouseY);
+                );
+                pendingTooltipX = mouseX;
+                pendingTooltipY = mouseY;
             }
         }
     }
 
     private ItemStack toItemStack(SlotEntry entry) {
-        Identifier id = Identifier.tryParse(entry.itemId);
-        Item item = (id != null && Registries.ITEM.containsId(id)) ? Registries.ITEM.get(id) : Items.BARRIER;
-        ItemStack stack = new ItemStack(item, Math.max(1, entry.count));
-        if (entry.maxDamage > 0 && entry.damage > 0) {
-            stack.setDamage(Math.min(entry.damage, entry.maxDamage));
+        try {
+            if (entry == null || entry.itemId == null) return ItemStack.EMPTY;
+            Identifier id = Identifier.tryParse(entry.itemId);
+            Item item = (id != null && Registries.ITEM.containsId(id)) ? Registries.ITEM.get(id) : Items.BARRIER;
+            ItemStack stack = new ItemStack(item, Math.max(1, Math.min(99, entry.count)));
+            if (stack.isDamageable() && entry.maxDamage > 0 && entry.damage > 0) {
+                stack.setDamage(Math.min(entry.damage, stack.getMaxDamage()));
+            }
+            return stack;
+        } catch (Throwable t) {
+            return ItemStack.EMPTY;
         }
-        return stack;
     }
 
     @Override

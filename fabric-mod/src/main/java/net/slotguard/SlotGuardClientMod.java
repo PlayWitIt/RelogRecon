@@ -64,58 +64,82 @@ public class SlotGuardClientMod implements ClientModInitializer {
         // Add "Log-Off Inv" button directly to Minecraft's TitleScreen
         ScreenEvents.AFTER_INIT.register((client, screen, scaledWidth, scaledHeight) -> {
             if (!(screen instanceof TitleScreen)) return;
-            int btnWidth = 96;
-            int btnHeight = 20;
-            int x = switch (settings.titleButtonAnchor) {
-                case "TOP_LEFT" -> settings.titleButtonOffsetX;
-                case "BOTTOM_LEFT" -> settings.titleButtonOffsetX;
-                default -> Math.max(8, scaledWidth - btnWidth - settings.titleButtonOffsetX);
-            };
-            int y = switch (settings.titleButtonAnchor) {
-                case "BOTTOM_LEFT" -> Math.max(8, scaledHeight - btnHeight - 28);
-                default -> settings.titleButtonOffsetY;
-            };
+            try {
+                String anchor = (settings != null && settings.titleButtonAnchor != null)
+                    ? settings.titleButtonAnchor
+                    : "TOP_RIGHT";
+                int offX = settings != null ? settings.titleButtonOffsetX : 8;
+                int offY = settings != null ? settings.titleButtonOffsetY : 8;
 
-            ReorderPlan plan = loadPlan();
-            String label = (plan != null && plan.armed && plan.swaps != null && !plan.swaps.isEmpty())
-                ? "Log-Off Inv *"
-                : "Log-Off Inv";
+                int btnWidth = 96;
+                int btnHeight = 20;
+                int x = switch (anchor) {
+                    case "TOP_LEFT", "BOTTOM_LEFT" -> offX;
+                    default -> Math.max(8, scaledWidth - btnWidth - offX);
+                };
+                int y = switch (anchor) {
+                    case "BOTTOM_LEFT" -> Math.max(8, scaledHeight - btnHeight - 28);
+                    default -> offY;
+                };
 
-            ButtonWidget button = ButtonWidget.builder(Text.literal(label), b ->
-                client.setScreen(new LogoffSnapshotScreen(screen))
-            ).dimensions(x, y, btnWidth, btnHeight)
-             .tooltip(Tooltip.of(Text.literal("Open SlotGuard relog inventory & threat intel")))
-             .build();
+                ReorderPlan plan = loadPlan();
+                String label = (plan != null && plan.armed && plan.swaps != null && !plan.swaps.isEmpty())
+                    ? "Log-Off Inv *"
+                    : "Log-Off Inv";
 
-            Screens.getButtons(screen).add(button);
+                ButtonWidget button = ButtonWidget.builder(Text.literal(label), b -> {
+                    try {
+                        client.setScreen(new LogoffSnapshotScreen(screen));
+                    } catch (Throwable t) {
+                        LOGGER.error("[SlotGuard] Failed to open LogoffSnapshotScreen", t);
+                    }
+                }).dimensions(x, y, btnWidth, btnHeight)
+                 .tooltip(Tooltip.of(Text.literal("Open SlotGuard relog inventory & threat intel")))
+                 .build();
+
+                Screens.getButtons(screen).add(button);
+            } catch (Throwable t) {
+                LOGGER.error("[SlotGuard] Failed to attach TitleScreen button", t);
+            }
         });
 
-        // Capture full inventory + Relog Intel right before disconnect
+        // Capture full inventory + Relog Intel right before disconnect (never crash disconnect)
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
-            if (client.player != null && client.world != null) {
-                LogoffSnapshot snapshot = captureSnapshot(client, client.player, client.world);
-                saveSnapshot(snapshot);
+            try {
+                if (client.player != null && client.world != null) {
+                    LogoffSnapshot snapshot = captureSnapshot(client, client.player, client.world);
+                    saveSnapshot(snapshot);
+                }
+            } catch (Throwable t) {
+                LOGGER.error("[SlotGuard] Failed to capture disconnect snapshot", t);
+            } finally {
+                pendingQueue.clear();
+                activePlan = null;
+                warmupTicksRemaining = 0;
+                delayCounter = 0;
             }
-            pendingQueue.clear();
-            activePlan = null;
-            warmupTicksRemaining = 0;
-            delayCounter = 0;
         });
 
         // Arm queued swap plan on server join
         ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> {
-            pendingQueue.clear();
-            delayCounter = 0;
-            ReorderPlan plan = loadPlan();
-            if (plan != null && plan.armed && plan.swaps != null && !plan.swaps.isEmpty()) {
-                activePlan = plan;
-                warmupTicksRemaining = Math.max(0, plan.joinWarmupTicks);
-                pendingQueue.addAll(plan.swaps);
-                LOGGER.info("[SlotGuard] Armed {} swaps (tickDelay={}, warmup={}t, abortHP<={})",
-                    pendingQueue.size(), plan.tickDelay, warmupTicksRemaining, plan.abortIfHpBelow);
-            } else {
+            try {
+                pendingQueue.clear();
+                delayCounter = 0;
+                ReorderPlan plan = loadPlan();
+                if (plan != null && plan.armed && plan.swaps != null && !plan.swaps.isEmpty()) {
+                    activePlan = plan;
+                    warmupTicksRemaining = Math.max(0, plan.joinWarmupTicks);
+                    pendingQueue.addAll(plan.swaps);
+                    LOGGER.info("[SlotGuard] Armed {} swaps (tickDelay={}, warmup={}t, abortHP<={})",
+                        pendingQueue.size(), plan.tickDelay, warmupTicksRemaining, plan.abortIfHpBelow);
+                } else {
+                    activePlan = null;
+                    warmupTicksRemaining = 0;
+                }
+            } catch (Throwable t) {
+                LOGGER.error("[SlotGuard] Failed to arm plan on join", t);
+                pendingQueue.clear();
                 activePlan = null;
-                warmupTicksRemaining = 0;
             }
         });
 
@@ -126,46 +150,57 @@ public class SlotGuardClientMod implements ClientModInitializer {
     private void processSwapQueue(MinecraftClient client) {
         if (pendingQueue.isEmpty() || activePlan == null) return;
         if (client.player == null || client.interactionManager == null || client.world == null) return;
+        if (client.player.playerScreenHandler == null) return;
 
-        if (warmupTicksRemaining > 0) {
-            warmupTicksRemaining--;
-            return;
-        }
-
-        // Low-HP safety abort guard
-        if (activePlan.abortIfHpBelow > 0.0f && client.player.getHealth() <= activePlan.abortIfHpBelow) {
-            client.player.sendMessage(Text.literal(String.format(
-                "[SlotGuard] Aborted %d swaps (HP %.1f <= %.1f guard)",
-                pendingQueue.size(), client.player.getHealth(), activePlan.abortIfHpBelow
-            )), true);
-            pendingQueue.clear();
-            disarmPlan();
-            return;
-        }
-
-        if (activePlan.tickDelay > 0) {
-            if (delayCounter > 0) {
-                delayCounter--;
+        try {
+            if (warmupTicksRemaining > 0) {
+                warmupTicksRemaining--;
                 return;
             }
-            executeOneSwap(client, pendingQueue.pollFirst());
-            delayCounter = activePlan.tickDelay - 1;
-        } else {
-            // Instant Burst mode: execute entire queue in a single client tick
-            while (!pendingQueue.isEmpty()) {
-                executeOneSwap(client, pendingQueue.pollFirst());
-            }
-        }
 
-        if (pendingQueue.isEmpty()) {
-            client.player.sendMessage(Text.literal("[SlotGuard] Relog loadout applied."), true);
+            // Low-HP safety abort guard
+            if (activePlan.abortIfHpBelow > 0.0f && client.player.getHealth() <= activePlan.abortIfHpBelow) {
+                client.player.sendMessage(Text.literal(String.format(
+                    "[SlotGuard] Aborted %d swaps (HP %.1f <= %.1f guard)",
+                    pendingQueue.size(), client.player.getHealth(), activePlan.abortIfHpBelow
+                )), true);
+                pendingQueue.clear();
+                disarmPlan();
+                return;
+            }
+
+            if (activePlan.tickDelay > 0) {
+                if (delayCounter > 0) {
+                    delayCounter--;
+                    return;
+                }
+                executeOneSwap(client, pendingQueue.pollFirst());
+                delayCounter = activePlan.tickDelay - 1;
+            } else {
+                // Instant Burst mode: execute entire queue in a single client tick
+                while (!pendingQueue.isEmpty()) {
+                    executeOneSwap(client, pendingQueue.pollFirst());
+                }
+            }
+
+            if (pendingQueue.isEmpty()) {
+                client.player.sendMessage(Text.literal("[SlotGuard] Relog loadout applied."), true);
+                disarmPlan();
+            }
+        } catch (Throwable t) {
+            LOGGER.error("[SlotGuard] Error executing swap queue; disarming to prevent loop", t);
+            pendingQueue.clear();
             disarmPlan();
         }
     }
 
     private void executeOneSwap(MinecraftClient client, SwapStep step) {
         if (step == null || client.player == null || client.interactionManager == null) return;
+        if (step.fromInventoryIndex < 0 || step.fromInventoryIndex > 40) return;
+        if (step.toInventoryIndex < 0 || step.toInventoryIndex > 40) return;
+
         PlayerScreenHandler handler = client.player.playerScreenHandler;
+        if (handler == null) return;
         int syncId = handler.syncId;
         int fromC = SwapStep.toContainerSlot(step.fromInventoryIndex);
         int toC = SwapStep.toContainerSlot(step.toInventoryIndex);
