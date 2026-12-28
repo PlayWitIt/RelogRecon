@@ -7,6 +7,11 @@ export interface SlotEntry {
   maxDamage: number;
   durabilityPercent: number;
   enchanted: boolean;
+  /** Present in snapshots from mod 1.1 and later. */
+  enchantments?: string[];
+  bindingCurse?: boolean;
+  potionId?: string;
+  contents?: string[];
 }
 
 export interface EffectEntry {
@@ -47,6 +52,8 @@ export interface EntityEntry {
 export interface LogoffSnapshot {
   schemaVersion: number;
   timestampEpochMs: number;
+  /** Identifies the server or world. Missing in snapshots from before mod 1.1. */
+  profileKey?: string;
   serverAddress: string;
   dimension: string;
   x: number;
@@ -82,6 +89,9 @@ export type SpeedMode = 'INSTANT_BURST' | 'BALANCED' | 'SAFE_STEALTH';
 export interface ReorderPlan {
   schemaVersion: number;
   armed: boolean;
+  profileKey?: string;
+  serverAddress?: string;
+  snapshotEpochMs?: number;
   createdAtEpochMs: number;
   sourceLabel: string;
   tickDelay: number; // 0 = Instant Burst, 1 = Balanced, 2 = Safe Stealth

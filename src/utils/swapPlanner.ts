@@ -20,7 +20,7 @@ export const SPEED_MODE_CONFIG: Record<
     tickDelay: 0,
     label: 'Instant Burst (0t)',
     shortLabel: '0t Burst',
-    description: 'Dispatches every swap in a single client tick after warmup.',
+    description: 'Dispatches every swap in a single client tick after warmup. Some servers ban this.',
   },
   BALANCED: {
     tickDelay: 1,
@@ -141,109 +141,71 @@ export function swapSlotEntries(slots: SlotEntry[], indexA: number, indexB: numb
   return next;
 }
 
+/** Item ID plus potion type, so different potions are never treated as interchangeable. */
+export function itemKey(slot: SlotEntry): string {
+  if (isSlotEmpty(slot)) return 'minecraft:air';
+  return slot.potionId ? `${slot.itemId}#${slot.potionId}` : slot.itemId;
+}
+
+function sameStack(a: SlotEntry, b: SlotEntry): boolean {
+  return (
+    itemKey(a) === itemKey(b) &&
+    a.count === b.count &&
+    a.damage === b.damage &&
+    a.enchanted === b.enchanted &&
+    (a.enchantments ?? []).join() === (b.enchantments ?? []).join()
+  );
+}
+
+function potionType(id: string): string {
+  return id.replace(/^.*:/, '').replace(/^(long|strong)_/, '');
+}
+
+/** Matches an item ID, or "minecraft:potion#fire_resistance" for a specific potion type. */
+export function matchesItem(pattern: string, slot: SlotEntry): boolean {
+  if (isSlotEmpty(slot)) return false;
+  const [id, potion] = pattern.split('#');
+  if (slot.itemId !== id) return false;
+  if (!potion) return true;
+  if (slot.potionId) return potionType(slot.potionId) === potionType(potion);
+  // Older snapshots only have the display name to go on
+  return slot.displayName.toLowerCase().includes(potionType(potion).replaceAll('_', ' '));
+}
+
 /**
- * Deterministic cycle-minimizing pair-wise swap solver (matches SwapPlanner.java
- * and Android companion SwapPlanner.kt). Emits the theoretical minimum number of
- * transpositions to transform `baseline` into `target`.
+ * Swaps that turn the baseline into the target (matches SwapPlanner.java). Identical stacks and
+ * empty slots are interchangeable, so pairs that settle two slots at once go first; after that
+ * every swap settles at least one. Empty slots are never moved for their own sake.
  */
 export function computeSwapPlan(baselineRaw: SlotEntry[], targetRaw: SlotEntry[]): SwapStep[] {
-  const current = normalizeSlots(baselineRaw);
+  const working = normalizeSlots(baselineRaw);
   const desired = normalizeSlots(targetRaw);
-
-  const workingOrigin = Array.from({ length: TOTAL_SLOTS }, (_, i) => i);
-  const workingItem = current.map((s) => s.itemId);
-
-  const targetOrigin = new Array<number>(TOTAL_SLOTS).fill(-1);
-  const used = new Array<boolean>(TOTAL_SLOTS).fill(false);
-
-  // Pass 0: lock items (including duplicates like multiple Totems) that stay in the exact same slot
-  for (let i = 0; i < TOTAL_SLOTS; i++) {
-    const b = current[i];
-    const d = desired[i];
-    if (
-      b.itemId === d.itemId &&
-      b.count === d.count &&
-      b.damage === d.damage &&
-      b.enchanted === d.enchanted
-    ) {
-      used[i] = true;
-      targetOrigin[i] = i;
-    }
-  }
-
-  for (let i = 0; i < TOTAL_SLOTS; i++) {
-    if (targetOrigin[i] !== -1) continue;
-    const d = desired[i];
-    let matched = -1;
-
-    // Pass 1: exact identity (same itemId, count, damage, enchanted)
-    for (let j = 0; j < TOTAL_SLOTS; j++) {
-      if (used[j]) continue;
-      const b = current[j];
-      if (
-        b.itemId === d.itemId &&
-        b.count === d.count &&
-        b.damage === d.damage &&
-        b.enchanted === d.enchanted
-      ) {
-        matched = j;
-        break;
-      }
-    }
-
-    // Pass 2: fallback by itemId only
-    if (matched === -1) {
-      for (let j = 0; j < TOTAL_SLOTS; j++) {
-        if (used[j]) continue;
-        if (current[j].itemId === d.itemId) {
-          matched = j;
-          break;
-        }
-      }
-    }
-
-    if (matched !== -1) {
-      used[matched] = true;
-      targetOrigin[i] = matched;
-    } else {
-      targetOrigin[i] = i;
-    }
-  }
-
-  const originToPos = new Map<number, number>();
-  for (let i = 0; i < TOTAL_SLOTS; i++) {
-    originToPos.set(workingOrigin[i], i);
-  }
-
   const steps: SwapStep[] = [];
-  for (let slot = 0; slot < TOTAL_SLOTS; slot++) {
-    const wantOrigin = targetOrigin[slot];
-    if (workingOrigin[slot] === wantOrigin) continue;
-
-    const loc = originToPos.get(wantOrigin);
-    if (loc === undefined || loc === slot) continue;
-
-    const fromItem = workingItem[slot];
-    const toItem = workingItem[loc];
-    if (fromItem === 'minecraft:air' && toItem === 'minecraft:air') continue;
-
+  const settled = (i: number) => sameStack(working[i], desired[i]);
+  const swap = (a: number, b: number) => {
     steps.push({
-      fromInventoryIndex: slot,
-      toInventoryIndex: loc,
-      expectedFromItemId: fromItem,
-      expectedToItemId: toItem,
+      fromInventoryIndex: a,
+      toInventoryIndex: b,
+      expectedFromItemId: itemKey(working[a]),
+      expectedToItemId: itemKey(working[b]),
     });
+    [working[a], working[b]] = [working[b], working[a]];
+  };
 
-    const tmpOrigin = workingOrigin[slot];
-    workingOrigin[slot] = workingOrigin[loc];
-    workingOrigin[loc] = tmpOrigin;
-
-    const tmpItem = workingItem[slot];
-    workingItem[slot] = workingItem[loc];
-    workingItem[loc] = tmpItem;
-
-    originToPos.set(workingOrigin[slot], slot);
-    originToPos.set(workingOrigin[loc], loc);
+  for (let i = 0; i < TOTAL_SLOTS; i++) {
+    if (settled(i)) continue;
+    const j = working.findIndex(
+      (slot, k) => k > i && sameStack(slot, desired[i]) && sameStack(working[i], desired[k])
+    );
+    if (j !== -1) swap(i, j);
+  }
+  for (let i = 0; i < TOTAL_SLOTS; i++) {
+    if (isSlotEmpty(desired[i]) || settled(i)) continue;
+    const sources = working
+      .map((_, k) => k)
+      .filter((k) => k !== i && !settled(k) && sameStack(working[k], desired[i]));
+    const source = sources.find((k) => sameStack(working[i], desired[k])) ?? sources[0];
+    if (source !== undefined) swap(i, source);
   }
 
   return steps;
@@ -260,7 +222,7 @@ export function applySwapPlan(baselineRaw: SlotEntry[], swaps: SwapStep[]): Slot
 export function usesHotbarShortcut(step: SwapStep): boolean {
   const fromC = toContainerSlot(step.fromInventoryIndex);
   const toC = toContainerSlot(step.toInventoryIndex);
-  return (fromC >= 36 && fromC <= 44) || (toC >= 36 && toC <= 44);
+  return fromC >= 36 || toC >= 36; // hotbar number keys, or the offhand key
 }
 
 export function countClickPackets(swaps: SwapStep[]): number {
@@ -344,40 +306,27 @@ export function simulateExecutionTimeline(
   return events;
 }
 
+/** Applies preset rules in order (matches SwapPlanner.applyRules in the mod). */
 export function applyPresetRules(baselineRaw: SlotEntry[], rules: PresetSlotRule[]): SlotEntry[] {
   let working = normalizeSlots(baselineRaw);
-  const lockedTargets = new Set<number>();
+  const locked = new Set<number>();
+  const isArmor = (i: number) => i >= 36 && i <= 39;
 
-  for (const rule of rules) {
-    const target = rule.targetSlot;
-    if (target < 0 || target >= TOTAL_SLOTS) continue;
+  for (const { targetSlot: target, preferredItemIds } of rules) {
+    if (target < 0 || target >= TOTAL_SLOTS || locked.has(target)) continue;
+    if (isArmor(target) && working[target].bindingCurse) continue;
 
-    // Already holds preferred item? Keep it locked in place.
-    const existing = working[target];
-    if (rule.preferredItemIds.includes(existing.itemId)) {
-      lockedTargets.add(target);
-      continue;
+    let found = -1;
+    for (const id of preferredItemIds) {
+      found = matchesItem(id, working[target])
+        ? target
+        : // Never take worn armor
+          working.findIndex((slot, i) => i !== target && !locked.has(i) && !isArmor(i) && matchesItem(id, slot));
+      if (found !== -1) break;
     }
-
-    let foundIndex = -1;
-    for (const id of rule.preferredItemIds) {
-      for (let i = 0; i < TOTAL_SLOTS; i++) {
-        if (i === target || lockedTargets.has(i)) continue;
-        // Avoid stripping armor unless the rule explicitly targets an armor slot
-        if (i >= 36 && i <= 39 && (target < 36 || target > 39)) continue;
-        // Avoid pulling armor slots for non-armor items
-        if (working[i].itemId === id) {
-          foundIndex = i;
-          break;
-        }
-      }
-      if (foundIndex !== -1) break;
-    }
-
-    if (foundIndex !== -1) {
-      working = swapSlotEntries(working, target, foundIndex);
-      lockedTargets.add(target);
-    }
+    if (found === -1) continue;
+    if (found !== target) working = swapSlotEntries(working, target, found);
+    locked.add(target);
   }
 
   return working;
@@ -394,7 +343,7 @@ export function buildEscapeSort(baselineRaw: SlotEntry[]): SlotEntry[] {
     },
     {
       targetSlot: 2,
-      preferredItemIds: ['minecraft:potion', 'minecraft:water_bucket'],
+      preferredItemIds: ['minecraft:potion#fire_resistance', 'minecraft:splash_potion#fire_resistance', 'minecraft:water_bucket'],
       label: 'Fire Res / Water',
     },
     {
@@ -556,6 +505,7 @@ export function parseSnapshotJson(raw: string): { snapshot?: LogoffSnapshot; err
   const snapshot: LogoffSnapshot = {
     schemaVersion: typeof obj.schemaVersion === 'number' ? obj.schemaVersion : 2,
     timestampEpochMs: typeof obj.timestampEpochMs === 'number' ? obj.timestampEpochMs : Date.now(),
+    profileKey: typeof obj.profileKey === 'string' ? obj.profileKey : undefined,
     serverAddress: typeof obj.serverAddress === 'string' ? obj.serverAddress : 'Imported',
     dimension: typeof obj.dimension === 'string' ? obj.dimension : 'minecraft:overworld',
     x: typeof obj.x === 'number' ? obj.x : 0,

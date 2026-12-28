@@ -1,1 +1,1 @@
-adb57bce9dbc28ba96ecb99664af11d5c8ca56e6a6c1fc6430c9af42224105f3  slotguard-1.0.1-mc1.21.11.jar
+7f23d0c6fd57a024a19b9aefdac1073c44a5b4f266f1d1b0da9ce57d95f0d259  slotguard-1.3.0-mc1.21.11.jar

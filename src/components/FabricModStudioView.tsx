@@ -3,9 +3,9 @@ import { Check, Copy, Download, FileCode2, FolderGit2, PackageCheck } from 'luci
 import JSZip from 'jszip';
 import { buildFabricModFiles, type ModSourceFile, type RepoLayoutMode } from '../data/fabricModFiles';
 
-const COMPILED_JAR_NAME = 'slotguard-1.0.1-mc1.21.11.jar';
-const COMPILED_JAR_SHA256 = 'adb57bce9dbc28ba96ecb99664af11d5c8ca56e6a6c1fc6430c9af42224105f3';
-const COMPILED_JAR_SIZE = '33 KB';
+const COMPILED_JAR_NAME = 'slotguard-1.3.0-mc1.21.11.jar';
+const COMPILED_JAR_SHA256 = '7f23d0c6fd57a024a19b9aefdac1073c44a5b4f266f1d1b0da9ce57d95f0d259';
+const COMPILED_JAR_SIZE = '79 KB';
 
 interface FabricModStudioViewProps {
   onShowNotice: (message: string) => void;
@@ -13,7 +13,7 @@ interface FabricModStudioViewProps {
 
 export const FabricModStudioView: React.FC<FabricModStudioViewProps> = ({ onShowNotice }) => {
   const [layout, setLayout] = useState<RepoLayoutMode>('subfolder');
-  const [modVersion, setModVersion] = useState('1.0.1');
+  const [modVersion, setModVersion] = useState('1.3.0');
   const [selectedPath, setSelectedPath] = useState<string>('.github/workflows/release-fabric-mod.yml');
   const [copiedFile, setCopiedFile] = useState(false);
   const [copiedSha, setCopiedSha] = useState(false);
@@ -199,7 +199,7 @@ export const FabricModStudioView: React.FC<FabricModStudioViewProps> = ({ onShow
             type="text"
             value={modVersion}
             onChange={(e) => setModVersion(e.target.value)}
-            placeholder="1.0.1"
+            placeholder="1.3.0"
             className="w-full rounded-md border border-[#232B38] bg-[#0C0F14] px-3 py-2 font-mono text-xs text-[#E6EDF3] focus:border-emerald-500 focus:outline-none"
           />
         </div>

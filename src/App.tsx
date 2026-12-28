@@ -61,7 +61,7 @@ function loadPersisted(): PersistedState {
     snapshot: fallback.snapshot,
     draftSlots: normalizeSlots(fallback.snapshot.slots),
     armed: false,
-    tickDelay: 0,
+    tickDelay: 1,
     abortIfHpBelow: 0,
     verifyItemIds: true,
     activePresetId: null,
@@ -98,8 +98,11 @@ export default function App() {
 
   const plan: ReorderPlan = useMemo(
     () => ({
-      schemaVersion: 2,
+      schemaVersion: 3,
       armed: state.armed && swaps.length > 0,
+      profileKey: state.snapshot.profileKey,
+      serverAddress: state.snapshot.serverAddress,
+      snapshotEpochMs: state.snapshot.timestampEpochMs,
       createdAtEpochMs: Date.now(),
       sourceLabel: state.activePresetId
         ? TACTICAL_PRESETS.find((p) => p.id === state.activePresetId)?.name ?? 'Preset'
@@ -110,7 +113,7 @@ export default function App() {
       verifyItemIds: state.verifyItemIds,
       swaps,
     }),
-    [state.armed, state.activePresetId, state.tickDelay, state.abortIfHpBelow, state.verifyItemIds, swaps]
+    [state.snapshot, state.armed, state.activePresetId, state.tickDelay, state.abortIfHpBelow, state.verifyItemIds, swaps]
   );
 
   const handleSelectScenario = (scenarioId: string) => {

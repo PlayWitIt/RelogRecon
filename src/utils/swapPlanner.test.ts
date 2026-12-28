@@ -96,7 +96,7 @@ test('swapSlotEntries keeps indices consistent', () => {
   assert.equal(next[15].itemId, 'minecraft:mace');
 });
 
-test('countClickPackets uses 1 packet for hotbar SWAP and 3 packets for non-hotbar PICKUP', () => {
+test('countClickPackets uses 1 packet for hotbar and offhand SWAP and 3 packets for PICKUP', () => {
   assert.equal(
     countClickPackets([
       {
@@ -107,12 +107,18 @@ test('countClickPackets uses 1 packet for hotbar SWAP and 3 packets for non-hotb
       },
       {
         fromInventoryIndex: 14,
-        toInventoryIndex: 40, // neither is hotbar
+        toInventoryIndex: 40, // offhand shortcut
         expectedFromItemId: 'minecraft:totem_of_undying',
         expectedToItemId: 'minecraft:shield',
       },
+      {
+        fromInventoryIndex: 14,
+        toInventoryIndex: 20,
+        expectedFromItemId: 'minecraft:dirt',
+        expectedToItemId: 'minecraft:shield',
+      },
     ]),
-    4
+    5
   );
 });
 
@@ -172,4 +178,24 @@ test('computeSwapPlan avoids redundant swaps for duplicate identical totems', ()
   assert.equal(swaps.length, 1);
   assert.equal(swaps[0].fromInventoryIndex, 9);
   assert.equal(swaps[0].toInventoryIndex, 40);
+});
+
+test('buildEscapeSort only treats fire resistance as an escape potion', () => {
+  const water = { ...makeSlot(10, 'minecraft:potion'), potionId: 'minecraft:water' };
+  const bucket = makeSlot(12, 'minecraft:water_bucket');
+  assert.equal(buildEscapeSort([water, bucket])[2].itemId, 'minecraft:water_bucket');
+  const fire = { ...makeSlot(11, 'minecraft:potion'), potionId: 'minecraft:long_fire_resistance' };
+  assert.equal(buildEscapeSort([water, fire, bucket])[2].potionId, 'minecraft:long_fire_resistance');
+});
+
+test('computeSwapPlan does not shuffle empty slots or identical items', () => {
+  const baseline = normalizeSlots([
+    makeSlot(0, 'minecraft:dirt', 12),
+    makeSlot(10, 'minecraft:ender_pearl', 16),
+    makeSlot(12, 'minecraft:totem_of_undying'),
+    makeSlot(13, 'minecraft:totem_of_undying'),
+    makeSlot(14, 'minecraft:golden_apple', 8),
+    makeSlot(40, 'minecraft:shield'),
+  ]);
+  assert.equal(computeSwapPlan(baseline, buildEscapeSort(baseline)).length, 4);
 });

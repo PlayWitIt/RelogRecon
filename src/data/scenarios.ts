@@ -83,7 +83,7 @@ export const TACTICAL_PRESETS: TacticalPreset[] = [
     situation: 'Disconnected burning, submerged in lava, or pinned near a basalt edge.',
     rules: [
       { targetSlot: 40, preferredItemIds: ['minecraft:totem_of_undying', 'minecraft:shield'], label: 'Offhand' },
-      { targetSlot: 0, preferredItemIds: ['minecraft:potion'], label: 'Fire Resistance' },
+      { targetSlot: 0, preferredItemIds: ['minecraft:potion#fire_resistance', 'minecraft:splash_potion#fire_resistance'], label: 'Fire Resistance' },
       { targetSlot: 1, preferredItemIds: ['minecraft:ender_pearl'], label: 'Ender Pearl' },
       {
         targetSlot: 2,

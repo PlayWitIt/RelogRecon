@@ -1,18 +1,17 @@
 package net.slotguard;
 
+import net.slotguard.SnapshotModels.PresetRule;
 import net.slotguard.SnapshotModels.SlotEntry;
 import net.slotguard.SnapshotModels.SwapStep;
 
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 
-/**
- * Deterministic cycle-minimizing pair-wise swap planner and tactical escape sorter.
- * Produces the minimum number of container swaps to transform a baseline snapshot
- * into a desired inventory arrangement.
- */
+/** Plans short swap sequences between two inventory layouts, and applies preset rules. */
 public final class SwapPlanner {
     private static final int TOTAL_SLOTS = 41;
 
@@ -40,141 +39,164 @@ public final class SwapPlanner {
     }
 
     /**
-     * Tracks original slot provenance across permutations so every swap emits the
-     * exact minimum cycle steps and records the expected item IDs at both endpoints.
+     * Swaps that turn the baseline into the target. Identical stacks and empty slots are
+     * interchangeable, so pairs that settle two slots at once go first; after that every swap
+     * settles at least one. Empty slots are never moved for their own sake.
      */
     public static List<SwapStep> computeSwapPlan(List<SlotEntry> baseline, List<SlotEntry> target) {
-        List<SlotEntry> current = normalizeSlots(baseline);
+        List<SlotEntry> working = normalizeSlots(baseline);
         List<SlotEntry> desired = normalizeSlots(target);
-
-        int[] workingOrigin = new int[TOTAL_SLOTS];
-        String[] workingItem = new String[TOTAL_SLOTS];
-        for (int i = 0; i < TOTAL_SLOTS; i++) {
-            workingOrigin[i] = i;
-            workingItem[i] = current.get(i).itemId;
-        }
-
-        // Build target signature list matching each item occurrence deterministically
-        int[] targetOrigin = new int[TOTAL_SLOTS];
-        java.util.Arrays.fill(targetOrigin, -1);
-        boolean[] used = new boolean[TOTAL_SLOTS];
-
-        // Pass 0: lock items (including duplicates like multiple Totems) that stay in place
-        for (int i = 0; i < TOTAL_SLOTS; i++) {
-            SlotEntry b = current.get(i);
-            SlotEntry d = desired.get(i);
-            if (b.itemId.equals(d.itemId) && b.count == d.count && b.damage == d.damage && b.enchanted == d.enchanted) {
-                used[i] = true;
-                targetOrigin[i] = i;
-            }
-        }
+        List<SwapStep> steps = new ArrayList<>();
 
         for (int i = 0; i < TOTAL_SLOTS; i++) {
-            if (targetOrigin[i] != -1) continue;
-            SlotEntry d = desired.get(i);
-            int matched = -1;
-            // Exact match (itemId + count + damage + enchanted)
-            for (int j = 0; j < TOTAL_SLOTS; j++) {
-                if (used[j]) continue;
-                SlotEntry b = current.get(j);
-                if (b.itemId.equals(d.itemId) && b.count == d.count && b.damage == d.damage && b.enchanted == d.enchanted) {
-                    matched = j;
+            if (sameStack(working.get(i), desired.get(i))) continue;
+            for (int j = i + 1; j < TOTAL_SLOTS; j++) {
+                if (sameStack(working.get(j), desired.get(i)) && sameStack(working.get(i), desired.get(j))) {
+                    addStep(steps, working, i, j);
                     break;
                 }
             }
-            // Fallback match by itemId
-            if (matched == -1) {
-                for (int j = 0; j < TOTAL_SLOTS; j++) {
-                    if (used[j]) continue;
-                    if (current.get(j).itemId.equals(d.itemId)) {
-                        matched = j;
-                        break;
-                    }
+        }
+        for (int i = 0; i < TOTAL_SLOTS; i++) {
+            if (desired.get(i).isEmpty() || sameStack(working.get(i), desired.get(i))) continue;
+            int source = -1;
+            for (int j = 0; j < TOTAL_SLOTS; j++) {
+                if (j == i || sameStack(working.get(j), desired.get(j))
+                    || !sameStack(working.get(j), desired.get(i))) continue;
+                if (source == -1) source = j;
+                if (sameStack(working.get(i), desired.get(j))) {
+                    source = j;
+                    break;
                 }
             }
-            if (matched != -1) {
-                used[matched] = true;
-                targetOrigin[i] = matched;
-            } else {
-                targetOrigin[i] = i;
-            }
+            if (source != -1) addStep(steps, working, i, source);
         }
-
-        Map<Integer, Integer> originToPos = new HashMap<>();
-        for (int i = 0; i < TOTAL_SLOTS; i++) {
-            originToPos.put(workingOrigin[i], i);
-        }
-
-        List<SwapStep> steps = new ArrayList<>();
-        for (int slot = 0; slot < TOTAL_SLOTS; slot++) {
-            int wantOrigin = targetOrigin[slot];
-            if (workingOrigin[slot] == wantOrigin) continue;
-
-            int loc = originToPos.getOrDefault(wantOrigin, -1);
-            if (loc == -1 || loc == slot) continue;
-
-            String fromItem = workingItem[slot];
-            String toItem = workingItem[loc];
-            if (fromItem.equals(toItem) && fromItem.equals("minecraft:air")) continue;
-
-            steps.add(new SwapStep(slot, loc, fromItem, toItem));
-
-            int tmpOrigin = workingOrigin[slot];
-            workingOrigin[slot] = workingOrigin[loc];
-            workingOrigin[loc] = tmpOrigin;
-
-            String tmpItem = workingItem[slot];
-            workingItem[slot] = workingItem[loc];
-            workingItem[loc] = tmpItem;
-
-            originToPos.put(workingOrigin[slot], slot);
-            originToPos.put(workingOrigin[loc], loc);
-        }
-
         return steps;
     }
 
+    private static void addStep(List<SwapStep> steps, List<SlotEntry> working, int a, int b) {
+        steps.add(new SwapStep(a, b, working.get(a).itemKey(), working.get(b).itemKey()));
+        swapInPlace(working, a, b);
+    }
+
+    private static boolean sameStack(SlotEntry a, SlotEntry b) {
+        return a.itemKey().equals(b.itemKey()) && a.count == b.count && a.damage == b.damage
+            && a.enchanted == b.enchanted && Objects.equals(a.enchantments, b.enchantments);
+    }
+
+    /** Applies swaps to a copy of the baseline, e.g. to rebuild the draft of a saved plan. */
+    public static List<SlotEntry> applySwaps(List<SlotEntry> baseline, List<SwapStep> swaps) {
+        List<SlotEntry> out = normalizeSlots(baseline);
+        if (swaps == null) return out;
+        for (SwapStep s : swaps) {
+            if (s != null && inRange(s.fromInventoryIndex) && inRange(s.toInventoryIndex)) {
+                swapInPlace(out, s.fromInventoryIndex, s.toInventoryIndex);
+            }
+        }
+        return out;
+    }
+
+    public static void swapInPlace(List<SlotEntry> slots, int a, int b) {
+        SlotEntry ea = slots.get(a);
+        SlotEntry eb = slots.get(b);
+        slots.set(a, eb.copyWithIndex(a));
+        slots.set(b, ea.copyWithIndex(b));
+    }
+
+    /** Steps that put everything back, given steps that were applied in order. */
+    public static List<SwapStep> invert(List<SwapStep> applied) {
+        List<SwapStep> out = new ArrayList<>();
+        for (int i = applied.size() - 1; i >= 0; i--) {
+            SwapStep s = applied.get(i);
+            out.add(new SwapStep(s.fromInventoryIndex, s.toInventoryIndex, s.expectedToItemId, s.expectedFromItemId));
+        }
+        return out;
+    }
+
     /**
-     * Generates a danger-relog Escape Sort layout:
-     * Offhand (40): Totem of Undying
-     * Hotbar 0: Ender Pearl
-     * Hotbar 1: Enchanted Golden Apple / Golden Apple
-     * Hotbar 2: Water Bucket / Fire Resistance Potion
-     * Hotbar 3: Sword / Mace
-     * Hotbar 4: Cobblestone / Obsidian / Blocks
-     * Hotbar 5: Firework Rocket / Chorus Fruit
-     * Hotbar 8: Totem Backup / Food
+     * Matches "minecraft:potion#fire_resistance" style patterns. The part after '#' is a potion
+     * type; long and strong variants count as the same type.
      */
-    public static List<SlotEntry> buildEscapeSort(List<SlotEntry> baseline) {
+    public static boolean matches(String pattern, SlotEntry entry) {
+        if (pattern == null || entry == null || entry.isEmpty()) return false;
+        int hash = pattern.indexOf('#');
+        if (hash < 0) return entry.itemId.equals(pattern);
+        if (!entry.itemId.equals(pattern.substring(0, hash))) return false;
+        String want = potionType(pattern.substring(hash + 1));
+        if (entry.potionId != null && !entry.potionId.isBlank()) return potionType(entry.potionId).equals(want);
+        // Snapshots written before 1.1 only have the display name to go on
+        return entry.displayName != null
+            && entry.displayName.toLowerCase(Locale.ROOT).contains(want.replace('_', ' '));
+    }
+
+    private static String potionType(String id) {
+        String path = id.substring(id.indexOf(':') + 1);
+        if (path.startsWith("long_")) return path.substring(5);
+        if (path.startsWith("strong_")) return path.substring(7);
+        return path;
+    }
+
+    /** Applies preset rules in order. The result is always a permutation of the baseline. */
+    public static List<SlotEntry> applyRules(List<SlotEntry> baseline, List<PresetRule> rules) {
         List<SlotEntry> working = normalizeSlots(baseline);
-        placeFirstMatch(working, 40, "minecraft:totem_of_undying");
-        placeFirstMatch(working, 0, "minecraft:ender_pearl");
-        placeFirstMatch(working, 1, "minecraft:enchanted_golden_apple", "minecraft:golden_apple");
-        placeFirstMatch(working, 2, "minecraft:potion", "minecraft:water_bucket");
-        placeFirstMatch(working, 3, "minecraft:netherite_sword", "minecraft:diamond_sword", "minecraft:mace");
-        placeFirstMatch(working, 4, "minecraft:obsidian", "minecraft:cobblestone", "minecraft:crying_obsidian");
-        placeFirstMatch(working, 5, "minecraft:firework_rocket", "minecraft:chorus_fruit", "minecraft:wind_charge");
-        placeFirstMatch(working, 8, "minecraft:totem_of_undying", "minecraft:golden_carrot", "minecraft:cooked_beef");
+        boolean[] locked = new boolean[TOTAL_SLOTS];
+        for (PresetRule rule : rules) {
+            if (rule == null || rule.preferredItemIds == null || !inRange(rule.targetSlot)) continue;
+            int target = rule.targetSlot;
+            if (locked[target] || isBound(working, target)) continue;
+
+            int found = -1;
+            for (String id : rule.preferredItemIds) {
+                if (matches(id, working.get(target))) {
+                    found = target;
+                    break;
+                }
+                for (int i = 0; i < TOTAL_SLOTS && found == -1; i++) {
+                    // Never take worn armor
+                    if (i == target || locked[i] || isArmor(i)) continue;
+                    if (matches(id, working.get(i))) found = i;
+                }
+                if (found != -1) break;
+            }
+            if (found == -1) continue;
+            if (found != target) swapInPlace(working, target, found);
+            locked[target] = true;
+        }
         return working;
     }
 
-    private static void placeFirstMatch(List<SlotEntry> working, int targetIndex, String... itemIds) {
-        SlotEntry existing = working.get(targetIndex);
-        for (String id : itemIds) {
-            if (existing.itemId.equals(id)) return;
+    /** Turns a layout into rules, for saved presets and for restoring an older snapshot's layout. */
+    public static List<PresetRule> rulesFromLayout(List<SlotEntry> layout) {
+        List<PresetRule> rules = new ArrayList<>();
+        for (SlotEntry e : normalizeSlots(layout)) {
+            if (!e.isEmpty()) rules.add(new PresetRule(e.index, e.itemKey()));
         }
-        for (String id : itemIds) {
-            for (int i = 0; i < 36; i++) { // Search hotbar + main inventory (never strip worn armor)
-                if (i == targetIndex) continue;
-                if (working.get(i).itemId.equals(id)) {
-                    SlotEntry a = working.get(targetIndex);
-                    SlotEntry b = working.get(i);
-                    working.set(targetIndex, b.copyWithIndex(targetIndex));
-                    working.set(i, a.copyWithIndex(i));
-                    return;
-                }
-            }
-        }
+        return rules;
+    }
+
+    public static boolean isArmor(int index) {
+        return index >= 36 && index <= 39;
+    }
+
+    /** Worn Curse of Binding armor: the server refuses to move it. */
+    public static boolean isBound(List<SlotEntry> slots, int index) {
+        return isArmor(index) && slots.get(index).bindingCurse;
+    }
+
+    private static boolean inRange(int index) {
+        return index >= 0 && index < TOTAL_SLOTS;
+    }
+
+    public static String slotName(int index) {
+        if (index >= 0 && index <= 8) return "Hotbar " + (index + 1);
+        return switch (index) {
+            case 36 -> "Boots";
+            case 37 -> "Leggings";
+            case 38 -> "Chestplate";
+            case 39 -> "Helmet";
+            case 40 -> "Offhand";
+            default -> "Inv " + ((index - 9) / 9 + 1) + "-" + ((index - 9) % 9 + 1);
+        };
     }
 
     public static String compassDirection(double dx, double dz) {
